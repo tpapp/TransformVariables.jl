@@ -12,6 +12,8 @@ import ChangesOfVariables, InverseFunctions
 using Enzyme: autodiff, ReverseWithPrimal, Active, Const
 using Unitful: @u_str, ustrip, uconvert
 using Reactant
+using SparseConnectivityTracer: TracerSparsityDetector, TracerLocalSparsityDetector,
+    jacobian_sparsity, hessian_sparsity
 
 "are we in a CI environment (fewer iterations)"
 const CIENV = get(ENV, "CI", "") == "true"
@@ -390,6 +392,23 @@ end
             @test !TransformVariables.nonzero_logprior(t)
             test_transformation(t, _is_valid_yr; vec_y = _vec_yr)
         end
+    end
+
+    @testset "tiny and subnormal norms" begin
+        t = unit_vector_norm(3)
+        for s in (1e-300, 1e-320)
+            x = [1.0, -2.0, 3.0] .* s
+            y, r = transform(t, x)
+            @test issubnormal(r) == (s == 1e-320)
+            # normalization is correctly rounded division by r
+            @test y == Float64.(big.(x) ./ big(r))
+        end
+        # tolerance of the unit norm check in the inverse does not scale with r
+        x = [1.0, -2.0, 3.0] .* 1e-300
+        @test inverse(t, transform(t, x)) ≈ x rtol = 4 * eps()
+        # rescaling in the inverse does not overflow for subnormal r
+        y, r = [0.6, 0.0, -0.8], 5e-321
+        @test inverse(t, (y, r)) ≈ y .* r atol = 2 * nextfloat(0.0)
     end
 end
 
@@ -1301,6 +1320,37 @@ end
     @test @inferred(transform(t, 1f0)) isa Float32
     @test @inferred(inverse(t, 0.3f0)) isa Float32
     @test transform_and_logjac(t, 2^40)[2] ≈ transform_and_logjac(t, 2.0^40)[2]
+end
+
+@testset "SparseConnectivityTracer" begin
+    scalar_transforms = [asℝ, asℝ₊, asℝ₋, as𝕀, as(Real, -1.0, 2.0), as(Real, 1.0, ∞),
+                         as(Real, -∞, 1.0), TVInterval(-1.0, 2.0, TVCauchy()), TVCauchy(),
+                         TVSoftPlus(), TVNeg(), TVScale(2.0), TVShift(1.0),
+                         TVShift(1.0) ∘ TVScale(2.0) ∘ TVExp()]
+    vector_transforms = [as(Array, 2, 3), as(Array, asℝ₊, 2, 3),
+                         as(Vector, as(Real, -1.0, 2.0), 3), as(SVector{3}),
+                         UnitVector(3), unit_vector_norm(3),
+                         unit_vector_norm(3; chi_prior = false), UnitSimplex(3),
+                         CorrCholeskyFactor(3), corr_cholesky_factor(SMatrix{3,3}),
+                         as((asℝ₊, as(Real, -1.0, 2.0), UnitVector(2))),
+                         as((a = as𝕀, b = as(Vector, TVCauchy(), 2))),
+                         as((a = as(Real, 0.0, 1.0), b = Constant(2.0)))]
+    detectors = (TracerSparsityDetector(), TracerLocalSparsityDetector())
+    @testset "$t" for t in vcat(scalar_transforms, vector_transforms)
+        f, f_logjac, n = _vector_functions(t)
+        @testset "x = $x₀, $(nameof(typeof(det)))" for x₀ in (0.7, -0.7, 40.0),
+                                                     det in detectors
+            x = fill(x₀, n)
+            for g in (f, f_logjac)
+                S = jacobian_sparsity(g, x, det)
+                @test sparsity_is_sound(S, ForwardDiff.jacobian(g, x))
+            end
+            for h in (sum ∘ f, only ∘ f_logjac)
+                S = hessian_sparsity(h, x, det)
+                @test sparsity_is_sound(S, ForwardDiff.hessian(h, x))
+            end
+        end
+    end
 end
 
 ###

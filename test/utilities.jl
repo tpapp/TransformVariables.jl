@@ -98,6 +98,44 @@ end
 """
 $(SIGNATURES)
 
+Flatten the result of a transformation into a `Vector`, recursively. For sparsity tests.
+"""
+_flatvec(y::Number) = [y]
+_flatvec(y::AbstractArray{<:Number}) = vec(collect(y))
+_flatvec(y::Union{AbstractArray,Tuple,NamedTuple}) =
+    reduce(vcat, map(_flatvec, collect(values(y))); init = Union{}[])
+
+"""
+$(SIGNATURES)
+
+Wrap `transform(t, ⋅)` and the log Jacobian as functions `AbstractVector → Vector`, so that
+scalar and vector transformations can be tested the same way. Returns
+`(f_transform, f_logjac, input_length)`.
+"""
+function _vector_functions(t::ScalarTransform)
+    (x -> [transform(t, only(x))], x -> [transform_and_logjac(t, only(x))[2]], 1)
+end
+
+function _vector_functions(t::VectorTransform)
+    (x -> _flatvec(transform(t, x)), x -> [transform_and_logjac(t, x)[2]], dimension(t))
+end
+
+"""
+$(SIGNATURES)
+
+Test that a sparsity pattern `S` detected by SparseConnectivityTracer is *sound* with
+respect to the Jacobian `J` computed with ForwardDiff at some point, ie that it does not miss
+any dependency. Both are matrices of the same size.
+"""
+function sparsity_is_sound(S::AbstractMatrix{Bool}, J::AbstractMatrix)
+    size(S) == size(J) || return false
+    # every structural nonzero of J (NaN counts as nonzero) must be in the pattern
+    all(S[i] for i in eachindex(J) if !iszero(J[i]))
+end
+
+"""
+$(SIGNATURES)
+
 Check if the argument `U` makes a valid correlation matrix `U'*U`.
 """
 function is_valid_corr_cholesky(U::UpperTriangular)

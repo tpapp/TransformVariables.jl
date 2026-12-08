@@ -174,7 +174,7 @@ function transform_with(flag::LogJacFlag, t::UnitVectorNorm, x::AbstractVector, 
     y = similar(x, T, n)
     copyto!(y, 1, x, index, n)
     r = norm(y, 2)
-    __normalize!(y, r)
+    y ./= r # |y[i]| ≤ r, so this cannot overflow, and it is correctly rounded
     ℓ = flag isa NoLogJac ? flag : (chi_prior ? -r^2 / 2 : -(t.n - 1) * log(r))
     index += n
     (y, r), ℓ, index
@@ -196,8 +196,8 @@ function inverse_at!(x::AbstractVector, index, t::UnitVectorNorm,
     else
         copyto!(_x, y)
         yN = norm(y, 2)
-        @argcheck isapprox(yN, 1; atol = √eps(r) * n) # somewhat generous tolerance
-        __normalize!(_x, yN / r)
+        @argcheck isapprox(yN, 1; atol = √eps(one(yN)) * n) # somewhat generous tolerance
+        _x .*= r / yN # yN ≈ 1, so unlike yN / r this cannot overflow for tiny r
     end
     index + n
 end
