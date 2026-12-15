@@ -318,6 +318,9 @@ If the argument is a (positive) integer `n`, it determines the size of the outpu
 resulting in a `Matrix`.
 
 If the argument is `SMatrix{N,N}`, an `SMatrix` is produced.
+
+The inverse accepts the identity factor as `I` or as a `Diagonal` of ones of the
+appropriate size. Both give zero for every unconstrained coordinate.
 """
 function corr_cholesky_factor(n::Int)
     @argcheck n ≥ 1 "Dimension should be positive."
@@ -392,8 +395,18 @@ function transform_with(flag::LogJacFlag, transformation::StaticCorrCholeskyFact
 end
 
 function inverse_eltype(t::Union{CorrCholeskyFactor,StaticCorrCholeskyFactor},
-                        ::Type{T}) where {T<:UpperTriangular}
+                        ::Type{T}) where {T<:Union{Diagonal,UniformScaling,UpperTriangular}}
     _ensure_float(eltype(T))
+end
+
+function inverse_at!(x::AbstractVector, index, t::Union{CorrCholeskyFactor,StaticCorrCholeskyFactor},
+                     U::Union{Diagonal,UniformScaling})
+    if U isa Diagonal
+        @argcheck size(U, 1) == result_size(t)
+    end
+    index′ = index + dimension(t)
+    fill!(@view(x[index:(index′-1)]), zero(inverse_eltype(t, U)))
+    index′
 end
 
 function inverse_at!(x::AbstractVector, index,

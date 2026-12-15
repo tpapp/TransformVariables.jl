@@ -452,6 +452,26 @@ end
         @test_throws ArgumentError transform_and_logjac(C, wrong_x)
     end
 
+    @testset "structured identity factors" begin
+        for t in (corr_cholesky_factor(3), corr_cholesky_factor(SMatrix{3,3}))
+            @test @inferred(inverse(t, I)) == zeros(3)
+            for U in (1f0 * I, Diagonal(ones(Float32, 3)))
+                x = @inferred inverse(t, U)
+                @test x isa Vector{Float32}
+                @test x == zeros(Float32, 3)
+
+                buffer = OffsetVector(fill(NaN32, 5), -3)
+                @test inverse!(buffer, as((asℝ, t, asℝ)), (-1, U, 2)) === buffer
+                @test parent(buffer) == [-1, 0, 0, 0, 2]
+            end
+            @test_throws ArgumentError inverse(t, Diagonal(ones(2)))
+        end
+        for t in (corr_cholesky_factor(1), corr_cholesky_factor(SMatrix{1,1}))
+            @test isempty(inverse(t, I))
+            @test isempty(inverse(t, Diagonal([1])))
+        end
+    end
+
     @testset "consistency checks" begin
         for K in 1:8
             t = corr_cholesky_factor(K)
