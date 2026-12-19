@@ -13,11 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 ### Fixed
 
+## 0.8.30
+
+### Fixed
+
+- correlation Cholesky inverse now supports `I` and `Diagonal` #189
+
+## 0.8.29
+
+### Fixed
+
 - `as(Real, left, right)`, `TVInterval`, `TVCauchy` and `unit_vector_norm` can be traced with SparseConnectivityTracer's `TracerSparsityDetector` (regression from #184)
 - `unit_vector_norm` normalizes by division, which is correctly rounded
 - `inverse` of `unit_vector_norm` no longer throws for small norms or returns zeros for subnormal norms
-
-### Security
 
 ## 0.8.28
 
