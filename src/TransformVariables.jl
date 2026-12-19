@@ -6,7 +6,7 @@ using DocStringExtensions: FUNCTIONNAME, SIGNATURES, TYPEDEF
 import ForwardDiff
 import IrrationalConstants
 using LogExpFunctions
-using LinearAlgebra: UpperTriangular, logabsdet, norm, rmul!
+using LinearAlgebra: Diagonal, UniformScaling, UpperTriangular, logabsdet, norm, rmul!
 using Random: AbstractRNG, GLOBAL_RNG
 using StaticArrays: MMatrix, SMatrix, SArray, SVector, pushfirst
 using CompositionsBase
